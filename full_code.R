@@ -81,14 +81,33 @@ df_fold <- map_dfr(files, read.csv) %>%
   left_join(mcquillan %>% select(KID, Prot, Prot_err), by = "KID") %>%
   mutate(phase = (t0 %% Prot) / Prot)
 
-ggplot(df_fold, aes(phase, flux, group=KID, color=KID)) + geom_point(size = 0.1, alpha = 0.3)
+png("images/all_stars_raw.png", width = 10, height = 8, units = "in", res = 300)
+ggplot(df_fold, aes(phase, flux, color = factor(KID))) +
+  geom_point(size = 0.3, alpha = 0.3) +
+  labs(title = "Brightness over period for all stars",
+       x = "Phase", y = "Brightness") +
+  theme_minimal() +
+  theme(legend.position = "none")
+dev.off()
+
+ids <- c(11919579, 10019358, 9994928, 7988039)  
+
+png("images/different_curves.png", width = 10, height = 8, units = "in", res = 300)
+ggplot(df_fold %>% filter(KID %in% ids), aes(phase, flux)) +
+  geom_point(color = "#7db4d0") +
+  facet_wrap(~ KID, ncol = 2,
+             labeller = labeller(KID = function(x) paste("KIC", x))) +
+  labs(title = "Brightness over period for four stars",
+       x = "Phase", y = "Brightness") +
+  theme_minimal()
+dev.off()
 
 # FPCA
 ydata <- df_fold %>% 
   select(c(KID, phase, flux)) %>% 
   rename(subj=KID, argvals=phase, y=flux)
 fit_smoothed_001 <- face.sparse(ydata, pve = 0.95, lambda=0.01)
-fit_smoothed_1 <- face.sparse(ydata, pve = 0.95, lambda=1)
+fit_smoothed_15000 <- face.sparse(ydata, pve = 0.95, lambda=15000)
 fit_smoothed_0 <- face.sparse(ydata, pve = 0.95, lambda=0)
 fit_smoothed_100 <- face.sparse(ydata, pve = 0.95, lambda=100)
 fit_smoothed_8103 <- face.sparse(ydata, pve = 0.95, lambda=8103)
@@ -117,16 +136,16 @@ png("images/smoothed_covariances.png", width = 10, height = 8, units = "in", res
 par(mfrow = c(3, 2), oma = c(2, 2, 0, 0))
 image.plot(C, zlim = c(-6e-5, 5e-5),
            main = bquote(bold("Raw Covariance" )), legend.mar = 10)
-image.plot(fit_smoothed_0$Chat.new, zlim = c(-6e-5, 5e-5),
+image.plot(fit_smoothed_0$Chat.new, 
            main = bquote(bold("Smoothed (" ~ tau ~ "= 0)" )), legend.mar = 10)
-image.plot(fit_smoothed_001$Chat.new, zlim = c(-6e-5, 5e-5),
+image.plot(fit_smoothed_001$Chat.new, 
            main = bquote(bold("Smoothed (" ~ tau ~ "= 0.01)" )), legend.mar = 10)
-image.plot(fit_smoothed_1$Chat.new, zlim = c(-6e-5, 5e-5),
-           main = bquote(bold("Smoothed (" ~ tau ~ "= 1)" )), legend.mar = 10)
-image.plot(fit_smoothed_100$Chat.new, zlim = c(-6e-5, 5e-5),
+image.plot(fit_smoothed_100$Chat.new,
            main = bquote(bold("Smoothed (" ~ tau ~ "= 100)" )), legend.mar = 10)
-image.plot(fit_smoothed_8103$Chat.new, zlim = c(-6e-5, 5e-5),
+image.plot(fit_smoothed_8103$Chat.new, 
            main = bquote(bold("Smoothed (" ~ tau ~ "= 8103)" )), legend.mar = 10)
+image.plot(fit_smoothed_15000$Chat.new, 
+           main = bquote(bold("Smoothed (" ~ tau ~ "= 15000)" )), legend.mar = 10)
 
 mtext("Phase of Period", side = 1, line = -1, outer = TRUE)
 mtext("Phase of Period", side = 2, line = -1, outer = TRUE)
