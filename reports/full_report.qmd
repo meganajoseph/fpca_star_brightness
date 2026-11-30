@@ -1,0 +1,27 @@
+---
+title: "The Function of the Brightness of Type G Stars"
+author: "Megan Joseph, Chang Li, Anna Wadlow"
+thanks: "Project repository available at: [https://github.com/meganajoseph/pca_reg_comp](https://github.com/meganajoseph/pca_reg_comp)."
+date: today
+date-format: long
+format: pdf
+bibliography: references.bib
+number-sections: true
+---
+
+# Introduction {#sec-intro}
+
+
+# Data {#sec-data}
+1) describe the observational units of the dataset; 
+2) introduce all relevant variables; 
+3) describe any relevant details about how the data were generated or collected (and if necessary, transformed); 
+4) highlight any critical characteristics of the data, possibly by using visualizations or summary tables.
+
+# Methods {#sec-meth}
+
+
+# Results {#sec-res}
+
+
+# Discussion {#sec-disc}

@@ -83,7 +83,7 @@ df_fold <- map_dfr(files, read.csv) %>%
 
 png("images/all_stars_raw.png", width = 10, height = 8, units = "in", res = 300)
 ggplot(df_fold, aes(phase, flux, color = factor(KID))) +
-  geom_point(size = 0.3, alpha = 0.3) +
+  geom_point(size = 0.3, alpha = 0.5) +
   labs(title = "Brightness over period for all stars",
        x = "Phase", y = "Brightness") +
   theme_minimal() +
