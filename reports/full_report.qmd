@@ -55,9 +55,9 @@ The data preprocessing steps are as follows:
 
 5.  A phase variable is created which represents the part of the period the observation was taken in. This is between 0 and 1.
 
-The data are cropped because we do not have enough compute power to perform analysis on all points. The phase variable allows all stars to have a common star and end point even if rotational periods vary.
+The data are cropped because we do not have enough compute power to perform analysis on all points. The phase variable allows all stars to have a common star and end point even if rotational periods vary. Phase is what we will use as our time variable.
 
-The dataset has `r nrow(df_fold)` rows for 100 stars after the data preprocessing. The number of observations for each star ranges from `r min(counts$n)` to `r max(counts$n)` so most stars have about the same number of observations. The maximum value for flux is `r round(max(df_fold$flux), 3)`, and the minimum value is `r round(min(df_fold$flux), 3)`. The maximum rotational period in days is `r max(df_fold$Prot)`, and the minimum value is `r min(df_fold$Prot)`.
+The dataset has `r nrow(df_fold)` rows for 100 stars after the data preprocessing. The number of observations for each star ranges from `r min(counts$n)` to `r max(counts$n)` so most stars have about the same number of observations. The maximum value for flux is `r round(max(df_fold$flux), 3)`, and the minimum value is `r round(min(df_fold$flux), 3)`. The maximum rotational period in days is `r max(df_fold$Prot)`, and the minimum value is `r min(df_fold$Prot)`. 
 
 @fig-all-stars shows a scatter plot of the brightness all of the stars over their normalized period. There is a band of points along a brightness of 1.0, but there is a faint cosine shape overall. There are a few small values for brightness which may have to do with the characteristics of the star such as number of starspots. @fig-some-stars shows the brightness over time for four specific stars. This shows that the underlying function for each star is different with some that look like sine functions and others that have a different shape. Some curves are more varied than others as well.
 
