@@ -45,8 +45,6 @@ get_lc <- function(target, outdir = "data/lightcurves_fold",
   df <- df[seq(1, nrow(df), by = thin), ]          # every 10th observation
   
   if (nrow(df) < min_obs) { file.create(skip); return(NULL) }
-  
-  df$rel_flux <- df$flux / median(df$flux) - 1
   write.csv(df, file, row.names = FALSE)
   df
 }
@@ -81,6 +79,34 @@ df_fold <- map_dfr(files, read.csv) %>%
   left_join(mcquillan %>% select(KID, Prot, Prot_err), by = "KID") %>%
   mutate(phase = (t0 %% Prot) / Prot)
 
+# FPCA
+ydata <- df_fold %>% 
+  select(c(KID, phase, flux)) %>% 
+  rename(subj=KID, argvals=phase, y=flux)
+fit_smoothed_001 <- face.sparse(ydata, pve = 0.95, lambda=0.01)
+fit_smoothed_15000 <- face.sparse(ydata, pve = 0.95, lambda=15000)
+fit_smoothed_0 <- face.sparse(ydata, pve = 0.95, lambda=0)
+fit_smoothed_100 <- face.sparse(ydata, pve = 0.95, lambda=100)
+fit_smoothed_8103 <- face.sparse(ydata, pve = 0.95, lambda=8103)
+
+# get short form data using binning
+
+grid <- fit_smoothed_001$argvals.new
+h <- diff(grid)[1] / 2
+breaks <- c(grid - h, tail(grid, 1) + h)
+
+df_short <- df_fold %>%
+  mutate(bin = cut(phase, breaks, labels = FALSE, include.lowest = TRUE)) %>%
+  group_by(KID, bin) %>%
+  summarise(y = mean(flux), .groups = "drop") %>%
+  complete(KID, bin = seq_along(grid)) %>%      # keep empty bins as NA
+  pivot_wider(names_from = bin, values_from = y, names_sort = TRUE) %>%
+  column_to_rownames("KID") %>%
+  as.matrix()
+
+C <- cov(df_short, use = "pairwise.complete.obs")
+
+# data vis
 png("images/all_stars_raw.png", width = 10, height = 8, units = "in", res = 300)
 ggplot(df_fold, aes(phase, flux, color = factor(KID))) +
   geom_point(size = 0.3, alpha = 0.5) +
@@ -102,49 +128,19 @@ ggplot(df_fold %>% filter(KID %in% ids), aes(phase, flux)) +
   theme_minimal()
 dev.off()
 
-# FPCA
-ydata <- df_fold %>% 
-  select(c(KID, phase, flux)) %>% 
-  rename(subj=KID, argvals=phase, y=flux)
-fit_smoothed_001 <- face.sparse(ydata, pve = 0.95, lambda=0.01)
-fit_smoothed_15000 <- face.sparse(ydata, pve = 0.95, lambda=15000)
-fit_smoothed_0 <- face.sparse(ydata, pve = 0.95, lambda=0)
-fit_smoothed_100 <- face.sparse(ydata, pve = 0.95, lambda=100)
-fit_smoothed_8103 <- face.sparse(ydata, pve = 0.95, lambda=8103)
-
-# get short form data using binning
-
-grid <- fit_smoothed_001$argvals.new
-h <- diff(grid)[1] / 2
-breaks <- c(grid - h, tail(grid, 1) + h)
-
-df_short <- df_fold %>%
-  mutate(bin = cut(phase, breaks, labels = FALSE, include.lowest = TRUE)) %>%
-  group_by(KID, bin) %>%
-  summarise(y = mean(rel_flux), .groups = "drop") %>%
-  complete(KID, bin = seq_along(grid)) %>%      # keep empty bins as NA
-  pivot_wider(names_from = bin, values_from = y, names_sort = TRUE) %>%
-  column_to_rownames("KID") %>%
-  as.matrix()
-
-C <- cov(df_short, use = "pairwise.complete.obs")
-
-# data vis
-image(seq(min(ydata$argvals), max(ydata$argvals), length.out=100), seq(min(ydata$argvals), max(ydata$argvals), length.out=100), fit_smoothed$Chat.new)
-
 png("images/smoothed_covariances.png", width = 10, height = 8, units = "in", res = 300)
 par(mfrow = c(3, 2), oma = c(2, 2, 0, 0))
 image.plot(C, zlim = c(-6e-5, 5e-5),
            main = bquote(bold("Raw Covariance" )), legend.mar = 10)
-image.plot(fit_smoothed_0$Chat.new, 
+image.plot(fit_smoothed_0$Chat.new, zlim = c(-6e-5, 5e-5),
            main = bquote(bold("Smoothed (" ~ tau ~ "= 0)" )), legend.mar = 10)
-image.plot(fit_smoothed_001$Chat.new, 
+image.plot(fit_smoothed_001$Chat.new, zlim = c(-6e-5, 5e-5),
            main = bquote(bold("Smoothed (" ~ tau ~ "= 0.01)" )), legend.mar = 10)
-image.plot(fit_smoothed_100$Chat.new,
+image.plot(fit_smoothed_100$Chat.new, zlim = c(-6e-5, 5e-5),
            main = bquote(bold("Smoothed (" ~ tau ~ "= 100)" )), legend.mar = 10)
-image.plot(fit_smoothed_8103$Chat.new, 
+image.plot(fit_smoothed_8103$Chat.new, zlim = c(-6e-5, 5e-5),
            main = bquote(bold("Smoothed (" ~ tau ~ "= 8103)" )), legend.mar = 10)
-image.plot(fit_smoothed_15000$Chat.new, 
+image.plot(fit_smoothed_15000$Chat.new, zlim = c(-6e-5, 5e-5),
            main = bquote(bold("Smoothed (" ~ tau ~ "= 15000)" )), legend.mar = 10)
 
 mtext("Phase of Period", side = 1, line = -1, outer = TRUE)

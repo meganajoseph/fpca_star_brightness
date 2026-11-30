@@ -14,6 +14,11 @@ number-sections: true
 
 # Data {#sec-data}
 1) describe the observational units of the dataset; 
+
+The dataset comes from NASA's Lightkurve Python package [@lightkurve]. This contains time series data on the brightness of a variety of astronomical objects collected via Kepler and Tess space telescopes [@lightkurve_docs]. We specifically use data from the Kepler telescope. A dataset directly from Lightkurve contains the brightness over time for a single object where each row represents a time point for that object. For the purpose of this project, multiple objects were compiled into one dataset. The variables of interest are object ID, time, flux, and quality. Flux is what we use to measure brightness, and quality is a flag that states if there are any known issues with the data such as hits from cosmic rays [@lightkurve_docs].
+
+A dataset we use to specifically filter the data is from a paper that analyzed the rotation period of stars from the Kepler mission [@mcquillian]. This paper helped us find the ID values for G-Type stars (which have a temperature between 5300 and 6000 Kelvin) by filtering based on the temperature [@star_temp]. G stars have starspots that cause variability in brightness over a rotation period making them suitable for our analysis, and this dataset lists stars with known rotational periods [@mcquillian]. The Kepler mission also recorded more G-Type stars than others which gives us more options for data [@gnum]. The variables of interest are object ID, temperature, and rotational period.
+
 2) introduce all relevant variables; 
 3) describe any relevant details about how the data were generated or collected (and if necessary, transformed); 
 4) highlight any critical characteristics of the data, possibly by using visualizations or summary tables.
