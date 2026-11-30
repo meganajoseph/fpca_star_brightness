@@ -13,6 +13,32 @@ number-sections: true
 
 # Data {#sec-data}
 
+```{r}
+#| include: false
+#| warning: false
+#| message: false
+
+# imports
+library(reticulate)
+library(ggplot2)
+library(refund)
+library(tidyverse)
+library(dplyr)
+library(face)
+library(fields)
+
+mcquillan <- read.csv("../data/Table_1_Periodic.txt")
+
+files <- list.files("../data/lightcurves_fold", pattern = "\\.csv$", full.names = TRUE)
+
+df_fold <- map_dfr(files, read.csv) %>%
+  mutate(KID = as.integer(sub("KIC ", "", target))) %>%
+  left_join(mcquillan %>% select(KID, Prot, Prot_err), by = "KID") %>%
+  mutate(phase = (t0 %% Prot) / Prot)
+
+counts <- df_fold %>% count(KID)
+```
+
 The dataset comes from NASA's Lightkurve Python package [@lightkurve]. This contains time series data on the brightness of a variety of astronomical objects collected via Kepler and Tess space telescopes [@lightkurve_docs]. We specifically use data from the Kepler telescope. A dataset directly from Lightkurve contains the brightness over time for a single object where each row represents a time point for that object. For the purpose of this project, multiple objects were compiled into one dataset. The variables of interest are object ID, time, flux, and quality. Flux is what we use to measure brightness, and quality is a flag that states if there are any known issues with the data such as hits from cosmic rays [@lightkurve_docs]. We choose data points that have a quality flag of 0 meaning there are no known issues (though there may be issues that are unknown).
 
 A dataset we use to specifically filter the data is from a paper that analyzed the rotation period of stars from the Kepler mission [@mcquillan]. Each row in this dataset represents a star. This paper helped us find the ID values for G-Type stars (which have a temperature between 5300 and 6000 Kelvin) by filtering based on the temperature [@star_temp]. G stars have starspots that cause variability in brightness over a rotation period making them suitable for our analysis, and this dataset lists stars with known rotational periods [@mcquillan]. The Kepler mission also recorded more G-Type stars than others which gives us more options for data [@gnum]. The variables of interest are object ID, temperature, and rotational period.
@@ -31,7 +57,39 @@ The data preprocessing steps are as follows:
 
 The data are cropped because we do not have enough compute power to perform analysis on all points. The phase variable allows all stars to have a common star and end point even if rotational periods vary.
 
-2.  highlight any critical characteristics of the data, possibly by using visualizations or summary tables.
+The dataset has `r nrow(df_fold)` rows for 100 stars after the data preprocessing. The number of observations for each star ranges from `r min(counts$n)` to `r max(counts$n)` so most stars have about the same number of observations. The maximum value for flux is `r round(max(df_fold$flux), 3)`, and the minimum value is `r round(min(df_fold$flux), 3)`. The maximum rotational period in days is `r max(df_fold$Prot)`, and the minimum value is `r min(df_fold$Prot)`.
+
+@fig-all-stars shows a scatter plot of the brightness all of the stars over their normalized period. There is a band of points along a brightness of 1.0, but there is a faint cosine shape overall. There are a few small values for brightness which may have to do with the characteristics of the star such as number of starspots. @fig-some-stars shows the brightness over time for four specific stars. This shows that the underlying function for each star is different with some that look like sine functions and others that have a different shape. Some curves are more varied than others as well.
+
+```{r fig-all-stars, fig.width=8, fig.height=4}
+#| echo: false
+#| warning: false
+#| message: false
+#| fig-cap: "This plot shows the brightness of each of the 100 stars over the normalized period."
+ggplot(df_fold, aes(phase, flux, color = factor(KID))) +
+  geom_point(size = 0.3, alpha = 0.5) +
+  labs(title = "Brightness over period for all stars",
+       x = "Phase", y = "Brightness") +
+  theme_minimal() +
+  theme(legend.position = "none")
+```
+
+```{r fig-some-stars, fig.width=8, fig.height=4}
+#| echo: false
+#| warning: false
+#| message: false
+#| fig-cap: "This graph shows plots for four different stars over the normalized period. The top left plot has ID 7988039, the top right plot has ID 9994928, the bottom left plot has ID 10019358, and the bottom right plot has ID 11919579."
+
+ids <- c(11919579, 10019358, 9994928, 7988039)  
+
+ggplot(df_fold %>% filter(KID %in% ids), aes(phase, flux)) +
+  geom_point(color = "#7db4d0") +
+  facet_wrap(~ KID, ncol = 2,
+             labeller = labeller(KID = function(x) paste("KIC", x))) +
+  labs(title = "Brightness over period for four stars",
+       x = "Phase", y = "Brightness") +
+  theme_minimal()
+```
 
 # Methods {#sec-meth}
 
