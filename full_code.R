@@ -146,5 +146,3 @@ image.plot(fit_smoothed_15000$Chat.new, zlim = c(-6e-5, 5e-5),
 mtext("Phase of Period", side = 1, line = -1, outer = TRUE)
 mtext("Phase of Period", side = 2, line = -1, outer = TRUE)
 dev.off()
-
-image.plot(fit_smoothed$Chat.new)
