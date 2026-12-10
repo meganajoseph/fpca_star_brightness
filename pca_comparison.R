@@ -1,7 +1,7 @@
 # PCA vs FPCA for three example stars
 # Run from the project root, after basis_function_plots.R.
 
-source("pca.R") # Change the path for pca.R if needed
+source("pca_analysis.R") # Change the path for pca.R if needed
 
 # FPCA fit from basis_function_plots.R (lambda = 8103)
 fit_use <- readRDS("output/fit_8103.rds")
