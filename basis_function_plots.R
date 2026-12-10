@@ -152,7 +152,17 @@ mse_tbl <- data.frame(
   K   = sapply(fits, function(f) f$npc)
 )
 mse_tbl$mse <- round(mapply(function(f, k) recon_mse(f, ydata, k), fits, mse_tbl$K), 8)
+names(mse_tbl) <- c("Fit", "Components", "MSE")
 mse_tbl
 
 # Save the lambda = 8103 fit for pca_comparison.R
 saveRDS(fit_smoothed_8103, "output/fit_8103.rds")
+saveRDS(fits, "output/fits.rds")
+
+
+# Save table values
+write.csv(mse_tbl, "output/fpca_mse_table.csv", row.names = FALSE)
+write.csv(fit_tbl, "output/fpca_npc_table.csv", row.names = FALSE)
+
+saveRDS(list(p_basis = p_basis, irregular_observations = irregular_observations),
+        "output/fpca_plots.rds")
