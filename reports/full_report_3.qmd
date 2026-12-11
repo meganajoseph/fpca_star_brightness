@@ -1,0 +1,397 @@
+---
+title: "The Function of the Brightness of Type G Stars"
+author: "Megan Joseph, Chang Li, Anna Wadlow"
+thanks: "Project repository available at: [https://github.com/meganajoseph/fpca_star_brightness](https://github.com/meganajoseph/fpca_star_brightness)."
+date: today
+date-format: long
+format: pdf
+bibliography: references.bib
+number-sections: true
+YAML:
+  format:
+    pdf:
+      geometry: margin=1in
+---
+
+# Introduction {#sec-intro}
+
+Light curves describe how the brightness of a star changes over time. Different stars may have different light curves, but it is possible that some common patterns exist in their brightness variations. The main purpose of this study is to see whether functional principal component analysis (FPCA) can be used to find a smooth underlying function from the observed brightness variations of G-type stars. Ordinary principal component analysis (PCA) is used for comparison.
+
+In this study, we use 36,673 flux observations from 100 G-type stars. The stellar information and rotation periods are obtained from the supplementary data provided by @mcquillan, and the light curve data come from the Kepler archive [@mast-kepler-long-cadence].
+
+In the case of ordinary PCA, the first 12 components explain 95.49% of the total variance. FPCA, on the other hand, needs only three to five components to reach the 95% threshold. The first two basis functions of FPCA remain smooth and change little as the smoothing penalty changes. The reconstruction MSE is $2.36 \times 10^{-5}$ for ordinary PCA and ranges from $2.74 \times 10^{-5}$ to $2.90 \times 10^{-5}$ for FPCA. These results suggest that FPCA can give a smoother representation of the light curves with fewer components, although its reconstruction error is somewhat higher.
+
+# Data {#sec-data}
+
+## Shared Data and Preprocessing
+
+```{r}
+#| include: false
+#| warning: false
+#| message: false
+
+# imports
+library(reticulate)
+library(ggplot2)
+library(refund)
+library(tidyverse)
+library(dplyr)
+library(face)
+library(fields)
+
+mcquillan <- read.csv("../data/Table_1_Periodic.txt")
+
+files <- list.files("../data/lightcurves_fold", pattern = "\\.csv$", full.names = TRUE)
+
+df_fold <- map_dfr(files, read.csv) %>%
+  mutate(KID = as.integer(sub("KIC ", "", target))) %>%
+  left_join(mcquillan %>% select(KID, Prot, Prot_err), by = "KID") %>%
+  mutate(phase = (t0 %% Prot) / Prot)
+
+counts <- df_fold %>% count(KID)
+```
+
+The dataset comes from NASA's Lightkurve Python package [@lightkurve]. This contains time series data on the brightness of a variety of astronomical objects collected via Kepler and Tess space telescopes [@lightkurve_docs]. We specifically use data from the Kepler telescope. A dataset directly from Lightkurve contains the brightness over time for a single object where each row represents a time point for that object. For the purpose of this project, multiple objects were compiled into one dataset. The variables of interest are object ID, time, flux, and quality. Flux is what we use to measure brightness, and quality is a flag that states if there are any known issues with the data such as hits from cosmic rays [@lightkurve_docs]. We choose data points that have a quality flag of 0 meaning there are no known issues (though there may be issues that are unknown). Data points are not collected at regular intervals for each star, and they may be collected at different time points for different stars.
+
+A dataset we use to specifically filter the data is from a paper that analyzed the rotation period of stars from the Kepler mission [@mcquillan]. Each row in this dataset represents a star. This paper helped us find the ID values for G-Type stars (which have a temperature between 5300 and 6000 Kelvin) by filtering based on the temperature [@star_temp]. G stars have starspots that cause variability in brightness over a rotation period making them suitable for our analysis, and this dataset lists stars with known rotational periods [@mcquillan]. The Kepler mission also recorded more G-Type stars than others which gives us more options for data [@gnum]. The variables of interest are object ID, temperature, and rotational period.
+
+The data preprocessing steps are as follows:
+
+1.  Filter the McQuillan dataset for G-Type stars that have a known rotational period.
+
+2.  Randomly pick a star from the result of Step 1.
+
+3.  Get the star's dataset from lightkurve. Crop the data to one quarter starting from the time at minimum flux and select every 10th data point. If there are at least 300 observations after this, it is selected to be part of the dataset. This is repeated until 100 stars are selected.
+
+4.  Combine into one dataset.
+
+5.  A phase variable is created which represents the part of the period the observation was taken in. This is between 0 and 1.
+
+The data are cropped because we do not have enough compute power to perform analysis on all points. The phase variable allows all stars to have a common start and end point even if rotational periods vary. This was done because data points for stars were collected at different time points. Phase is what we will use as our time variable.
+
+The dataset has `r nrow(df_fold)` rows for 100 stars after the data preprocessing. The number of observations for each star ranges from `r min(counts$n)` to `r max(counts$n)` so most stars have about the same number of observations. The maximum value for flux is `r round(max(df_fold$flux), 3)`, and the minimum value is `r round(min(df_fold$flux), 3)`. The maximum rotational period in days is `r max(df_fold$Prot)`, and the minimum value is `r min(df_fold$Prot)`.
+
+@fig-all-stars shows a scatter plot of the brightness all of the stars over their normalized period. There is a band of points along a brightness of 1.0, but there is a faint cosine shape overall. There are a few small values for brightness which may have to do with the characteristics of the star such as number of starspots. @fig-some-stars shows the brightness over time for four specific stars. This shows that the underlying function for each star is different with some that look like sine functions and others that have a different shape. Some curves are more varied than others as well.
+
+```{r fig-all-stars, fig.width=8, fig.height=4}
+#| echo: false
+#| warning: false
+#| message: false
+#| fig-cap: "This plot shows the brightness of each of the 100 stars over the normalized period."
+ggplot(df_fold, aes(phase, flux, color = factor(KID))) +
+  geom_point(size = 0.3, alpha = 0.5) +
+  labs(title = "Brightness over period for all stars",
+       x = "Phase", y = "Brightness") +
+  theme_minimal() +
+  theme(legend.position = "none")
+```
+
+```{r fig-some-stars, fig.width=8, fig.height=4}
+#| echo: false
+#| warning: false
+#| message: false
+#| fig-cap: "This graph shows plots for four different stars over the normalized period. The top left plot has ID 7988039, the top right plot has ID 9994928, the bottom left plot has ID 10019358, and the bottom right plot has ID 11919579."
+
+ids <- c(11919579, 10019358, 9994928, 7988039)  
+
+ggplot(df_fold %>% filter(KID %in% ids), aes(phase, flux)) +
+  geom_point(color = "#7db4d0") +
+  facet_wrap(~ KID, ncol = 2,
+             labeller = labeller(KID = function(x) paste("KIC", x))) +
+  labs(title = "Brightness over period for four stars",
+       x = "Phase", y = "Brightness") +
+  theme_minimal()
+```
+
+## Data Preprocessing for Ordinary PCA
+
+To perform ordinary PCA, it is necessary to have a complete data matrix with a common set of variables. Since different stars have observations at different rotation phases, we need to align these observations first.
+
+For this purpose, we use phase binning with the same 100 phase points as those used in the FPCA analysis. In this procedure, we need to take into account the periodic nature of rotation phase. The circular distance between an observed phase $\phi$ and a common phase point $g$ is defined as
+
+$$
+d(\phi,g) = \min\left\{|\phi-g|,\ 1-|\phi-g|\right\}.
+$$
+
+Each observation is assigned to the phase point with the smallest circular distance. When several observations from the same star fall into the same bin, we use their mean flux. On the other hand, if a bin contains no observations, its flux value is treated as missing.
+
+Some bins remain empty after phase binning. In such cases, we use row mean imputation. The mean flux is calculated from all original observations of each star and is used to fill its empty bins.
+
+From @tbl-pca-preprocessing, we can see that only 80 out of 10,000 matrix entries (0.8%) require mean imputation. After this step, we obtain a complete $100 \times 100$ data matrix, in which each row represents a star and each column represents the flux at a common rotation phase.
+
+::: {#tbl-pca-preprocessing}
+| Preprocessing Summary               |     Value |
+|:------------------------------------|----------:|
+| Number of stars                     |       100 |
+| Original flux observations          |    36,673 |
+| Common phase points                 |       100 |
+| Entries obtained from phase binning |     9,920 |
+| Entries filled by mean imputation   | 80 (0.8%) |
+| Stars requiring imputation          |        43 |
+| Missing values after imputation     |         0 |
+
+Summary of phase binning and row mean imputation for 100 G-type stars. The final data matrix contains 10,000 entries with no missing values.
+:::
+
+# Methods {#sec-meth}
+
+## Ordinary Principal Component Analysis (PCA) {#sec-pca}
+
+### Principal Component Estimation and Selection
+
+The main purpose of principal component analysis (PCA) is to reduce the dimension of a dataset while keeping as much of its variation as possible [@jolliffe-cadima-2016].
+
+Let $\mathbf{X}$ be the data matrix with $n=100$ stars and $p=100$ phase variables. Let $\mathbf{x}_i$ be the flux vector of star $i$ and $\bar{\mathbf{x}}$ be the mean light curve. Since all variables are measured on the same flux scale, each column is centered without scaling.
+
+The principal component directions are the eigenvectors of the covariance matrix of the centered data. The score of star $i$ on the $k$th principal component is calculated as
+
+$$
+z_{ik} =
+\mathbf{v}_k^T(\mathbf{x}_i-\bar{\mathbf{x}}),
+$$
+
+where $\mathbf{v}_k$ is the corresponding eigenvector.
+
+Ordinary PCA is performed in R using the `prcomp()` function [@r-core-team-2025]. This function uses singular value decomposition to obtain the principal component directions and scores. The smallest number of components $K$ that explains at least 95% of the total variance is selected.
+
+Each eigenvector contains 100 elements. These elements are plotted in phase order to obtain a loading curve. It is important to note that a loading curve represents a direction of variation rather than an actual light curve.
+
+### Light Curve Reconstruction
+
+It is possible to reconstruct the light curves by using the selected PC directions and their corresponding scores:
+
+$$
+\hat{\mathbf{x}}_i =
+\bar{\mathbf{x}}+
+\sum_{k=1}^{K}z_{ik}\mathbf{v}_k,
+$$
+
+where $\hat{\mathbf{x}}_i$ is the reconstructed flux vector of star $i$ using the first $K$ principal components.
+
+The reconstructed values are given at 100 common phase points. To compare the reconstruction with the original observations, we use periodic linear interpolation to obtain the reconstructed flux at the observed phases. The reconstruction mean squared error (MSE) is calculated as
+
+$$
+\mathrm{MSE} =
+\frac{1}{N}
+\sum_{i=1}^{n}
+\sum_{j=1}^{m_i}
+\left[y_{ij}-\hat{y}_i(\phi_{ij})\right]^2,
+$$
+
+where $m_i$ is the number of observations for star $i$, $y_{ij}$ is the observed flux, and $\hat{y}_i(\phi_{ij})$ is the reconstructed flux at the observed phase $\phi_{ij}$. The total number of observations is $N=\sum_{i=1}^{n}m_i=36{,}673$. The root mean squared error is calculated as $\mathrm{RMSE}=\sqrt{\mathrm{MSE}}$.
+
+It is important to note that the reconstruction error is calculated from the original observations rather than from the imputed matrix. Since these observations are also used to build the model, the MSE measures in-sample reconstruction performance.
+
+## Functional Principal Component Analysis (FPCA) {#sec-fpca}
+
+```{r}
+#| label: load-rds
+#| include: false
+fpca_plots <- readRDS("../output/fpca_plots.rds")
+mse_tbl <- read.csv("../output/fpca_mse_table.csv")
+fits <- readRDS("../output/fits_slim.rds")
+```
+
+### Model
+
+Ordinary PCA treats the 100 phase points of each star as 100 separate variables. A star's light curve is not like that; it is a smooth function of rotational phase, where neighboring phases have similar brightness and each phase is measured on the same scale. FPCA leverages these properties by treating each star as a function and by smoothing when it estimates the covariance.
+
+Let $s \in [0,1]$ be rotation phase and let $W_i(s)$ be the observed flux of star $i = 1, \dots, 100$ at phase $s$. We assume
+
+$$
+W_i(s_{ij}) = \underbrace{\mu(s_{ij}) + \sum_{k=1}^{K} \xi_{ik}\,\phi_k(s_{ij})}_{X_i(s_{ij}),\ \text{the smooth underlying curve}} + \epsilon_{ij},
+\qquad j = 1, \dots, m_i,
+$$
+
+where
+
+- $s_{ij}$ is the phase of the $j$-th observation of star $i$, and $m_i$ is the number of observations for that star (`r min(counts$n)` to `r max(counts$n)` in our data)
+- $\mu(s)$ is the **mean function**, the average brightness pattern over one rotation
+- $\phi_1, \dots, \phi_K$ are **basis functions** (shared shapes, which are orthonormal)
+- $\xi_{ik}$ is the **score** of star $i$ on shape $k$, the amount of that shape the star has. Scores vary from star to star, with mean $0$ and variance $\nu_k$, and are uncorrelated across $k$
+- $\epsilon_{ij}$ is independent measurement noise with mean $0$ and variance $\sigma^2_\epsilon$
+
+Every star's curve is the average curve plus varying amounts, scores, of the basis functions. Only the scores vary from star to star.
+
+**Basis Functions:** As in PCA, the basis functions (the counterpart of PCA loading curves) are the eigenfunctions of the covariance. The covariance of the signal is
+
+$$
+C(s,t) = \operatorname{Cov}\{X_i(s), X_i(t)\} = \sum_{k=1}^{K} \nu_k\,\phi_k(s)\,\phi_k(t),
+$$ 
+
+where $\nu_k$ is the variance of the $k$th score.
+
+The covariance of the observed data also contains the noise on its diagonal 
+
+$$
+\operatorname{Cov}\{W_i(s), W_i(t)\} = C(s,t) + \sigma^2_\epsilon\,\mathbb{I}(s = t).
+$$
+
+The raw, sample covariance is noisy, which the eigenvectors inherit. FPCA smooths the covariance before taking eigenfunctions, which utilizes neighboring points. The extra variance on the diagonal gives an estimate of $\sigma^2_\epsilon$.
+
+**Components:** We keep the smallest $K$ components for which 95% of the variation is explained. PCA uses the same 95% theshold, but it works from the raw covariance while FPCA works from the smoothed one, so our counts are comparable but not identical in meaning.
+
+**Fitted Curves:** Star $i$'s fitted curve is $\hat X_i(s) = \hat\mu(s) + \sum_{k=1}^{K} \hat\xi_{ik}\,\hat\phi_k(s)$.
+
+**Sign Convention:** Eigenfunctions are only defined up to sign, since $\phi_k$ and $-\phi_k$ have the same eigenvalue. When we compare basis functions across fits, we flip each curve so that it points the same way as a reference fit. The score of every star is flipped along with its basis function, so fitted curves do not change.
+
+**What We Expect:** Light curves of G stars are dominated by starspots rotating in and out of view, so after folding on the rotational period we expect smooth, roughly once-per-rotation patterns, which a small number of smooth basis functions should capture. PCA inherently uses extra components to capture noise, so we expect it to need more components than FPCA, with rougher loading curves.
+
+### The `face.sparse()` Function
+
+The typical `fpca.face()` function requires every unit measured at the same points, which ours are not [@fpca-face]. Each star has about 370 observations over 90 days, unevenly spaced in time, and after folding by the star's own rotational period, the phases differ from star to star. We therefore use `face.sparse()`, the sparse-data version of the `fpca.face()` method [@face-sparse]. It takes raw observations in long format and does not need a common grid, binning, or imputation. Our analysis is done in `R` [@r-core-team-2025].
+
+The method works in these steps.
+
+1.  The population mean $\mu(s)$ is estimated by univariate penalized-spline (P-spline) smoothing and subtracted from the data [@face-sparse].
+
+2.  Products of centered observations from the same star are smoothed with a bivariate P-spline, which gives $\hat C(s,t)$.
+
+3.  We perform eigendecomposition, computing the eigenvalues $\hat\nu_k$ and eigenfunctions $\hat\phi_k$ of $\hat C$. We keep components until the share of variance reaches `pve = 0.95`.
+
+4.  The mean, covariance and eigenfunctions are reported at `argvals.new`, which defaults to 100 equally spaced points over the range of the observed phases.
+
+The sample covariance is built from noisy, scattered products of centered observations, so it must be smoothed non-parametrically [@face-sparse]. `face.sparse()` does this with penalized splines (P-splines). It uses univariate P-splines for the mean and a tensor-product P-spline for the covariance. Splines can represent a wide range of smooth shapes, suitable for light curves which vary from star to star. The penalty controls the wiggliness, so the results depend mainly on the $\lambda$ smoothing parameter.
+
+We will test different smoothing parameters $\lambda$ (the penalty in step 2) to see how this affects results. The function selects a smoothing parameter when one is not specified by performing an approximation of leave-one-subject-out cross-validation [@face-sparse]. When $\lambda$ is small, bias is low but more noise can come through. When $\lambda$ is large, the variance is low but there may be oversmoothing.
+
+
+## Comparing the Methods
+
+We compare PCA and FPCA on (i) the number of components needed for 95% of the variance, (ii) the shape of the estimated basis functions, (iii) reconstruction error on the observed data. For (iii), the MSE is the average squared difference between the observed brightness and the fitted curve, pooled over all `r format(sum(counts$n), big.mark = ",")` observations. The RMSE is the square root of the MSE and is in the same units as the original observed brightness.
+
+For FPCA, each star's scores are found by least squares, projecting its centered observed points onto the first $K$ basis functions interpolated to that star's phases. The number of components $K$ for each FPCA fit is the number returned by `face.sparse()` with `pve = 0.95`. The PCA reconstruction is computed differently. The scores come from the 100-point matrix, with empty phase bins imputed by each star's mean flux. The reconstructed curve is then interpolated linearly to the observed phases. The two MSE values are measured on the same 36,673 observations but are not computed by the same process.
+
+# Results {#sec-res}
+
+## Ordinary PCA Results
+
+From @fig-pca-variance, we can see that 12 principal components are needed to reach the 95% threshold. These components explain 95.49% of the total variance and reduce the dimension of the data from 100 to 12.
+
+![Scree plot and cumulative explained variance for ordinary PCA. The first 12 PCs explain 95.49% of the total variance.](../images/pca_explained_variance_plot.png){#fig-pca-variance width="100%"}
+
+@fig-pca-loadings shows the loading curves of the first three PCs. These curves show different patterns of brightness variation across rotation phases. It is important to note that ordinary PCA does not necessarily produce smooth loading curves.
+
+![Loading curves of the first three principal components of ordinary PCA across 100 common rotation phases.](../images/pca_loadings_plot.png){#fig-pca-loadings width="100%"}
+
+Based on all 36,673 original observations, the reconstruction MSE is approximately $2.3565 \times 10^{-5}$, and the corresponding RMSE is approximately $0.004854$.
+
+## FPCA Results
+
+```{r}
+#| include: false
+#| warning: false
+#| message: false
+
+# FPCA
+fit_smoothed_0     <- fits[["lambda = 0"]]
+fit_smoothed_001   <- fits[["lambda = 0.01"]]
+fit_smoothed_100   <- fits[["lambda = 100"]]
+fit_smoothed_8103  <- fits[["lambda = 8103"]]
+fit_smoothed_15000 <- fits[["lambda = 15000"]]
+
+# get short form data using binning
+
+grid <- fit_smoothed_001$argvals.new
+h <- diff(grid)[1] / 2
+breaks <- c(grid - h, tail(grid, 1) + h)
+
+df_short <- df_fold %>%
+  mutate(bin = cut(phase, breaks, labels = FALSE, include.lowest = TRUE)) %>%
+  group_by(KID, bin) %>%
+  summarise(y = mean(flux), .groups = "drop") %>%
+  complete(KID, bin = seq_along(grid)) %>%      # keep empty bins as NA
+  pivot_wider(names_from = bin, values_from = y, names_sort = TRUE) %>%
+  column_to_rownames("KID") %>%
+  as.matrix()
+
+C <- cov(df_short, use = "pairwise.complete.obs")
+```
+
+**Basis Functions:** @fig-basis shows the estimated basis functions at five smoothing levels. The first two components are nearly identical at every smoothing level. The smoothing penalty effect is seen across the later components. The third component differs across $\lambda$ values. For $\lambda = 100$, the curve is flatter, while the others curve more towards the ends of the rotation. The fourth component appears only for the lightly smoothed fits ($\lambda = 0$, $0.01$ and $100$) and the fifth only for $\lambda = 100$. Both oscillate faster, which is typical of the higher components.
+
+```{r fig-basis, fig.width = 8, fig.height=6}
+#| fig-cap: "This plot shows the estimated FPCA basis functions at different smoothing levels."
+#| echo: false
+fpca_plots$p_basis
+```
+
+## Comparing PCA and FPCA
+**Number of Components**: FPCA needs 3 to 5 components and PCA needs 12 (@tbl-mse). The PCA loading curves are also much rougher than the FPCA basis functions (compare @fig-pca-loadings with @fig-basis). Higher $\lambda$ does not always give fewer components. $\lambda = 100$ needs 5 components and $\lambda = 0$ needs 4.
+
+::: {#tbl-mse}
+| Method | Components | MSE |
+|:--------------------------------------------|:----------|:---------|
+| FPCA, $\lambda = 0$ and $0.01$ | `r fits[["lambda = 0"]]$npc` | `r format(mse_tbl[[1, 3]], scientific = TRUE, digits = 4)` |
+| FPCA, $\lambda = 100$ | `r fits[["lambda = 100"]]$npc` | `r format(mse_tbl[[3, 3]], scientific = TRUE, digits = 4)` |
+| FPCA, $\lambda = 8103$ (function selected) | `r fits[["lambda = 8103"]]$npc` | `r format(mse_tbl[[4, 3]], scientific = TRUE, digits = 4)` |
+| FPCA, $\lambda = 15000$ | `r fits[["lambda = 15000"]]$npc` | `r format(mse_tbl[[5, 3]], scientific = TRUE, digits = 4)` |
+| PCA | 12 | 2.356e-05 |
+
+: Components needed for 95% of the variance, and reconstruction MSE.
+:::
+
+
+
+**Covariance**: @fig-cov shows how the covariance changes with different levels of smoothing from no smoothing to a $\lambda$ value of 15000. The raw covariance is a bit noisy but becomes smooth even with a $\lambda$ value of 0. As $\lambda$ increases, the center becomes more orange. Since the covariance is already quite smooth at small smoothing parameter values and the MSE is similar across the values, it might not be necessary to apply such large smoothing values.
+
+```{r fig-cov, fig.width=8, fig.height=8}
+#| echo: false
+#| warning: false
+#| message: false
+#| fig-cap: "This graph shows the covariance for different levels of smoothing: no smoothing (top left), 0 (top right), 0.01 (middle left), 100 (middle right), 8103 (bottom left), and 15000 (bottom right)."
+
+par(mfrow = c(3, 2), oma = c(2, 2, 0, 0))
+image.plot(C, zlim = c(-6e-5, 5e-5),
+           main = bquote(bold("Raw Covariance" )), legend.mar = 10)
+image.plot(fit_smoothed_0$Chat.new, zlim = c(-6e-5, 5e-5),
+           main = bquote(bold("Smoothed (" ~ lambda ~ "= 0)" )), legend.mar = 10)
+image.plot(fit_smoothed_001$Chat.new, zlim = c(-6e-5, 5e-5),
+           main = bquote(bold("Smoothed (" ~ lambda ~ "= 0.01)" )), legend.mar = 10)
+image.plot(fit_smoothed_100$Chat.new, zlim = c(-6e-5, 5e-5),
+           main = bquote(bold("Smoothed (" ~ lambda ~ "= 100)" )), legend.mar = 10)
+image.plot(fit_smoothed_8103$Chat.new, zlim = c(-6e-5, 5e-5),
+           main = bquote(bold("Smoothed (" ~ lambda ~ "= 8103)" )), legend.mar = 10)
+image.plot(fit_smoothed_15000$Chat.new, zlim = c(-6e-5, 5e-5),
+           main = bquote(bold("Smoothed (" ~ lambda ~ "= 15000)" )), legend.mar = 10)
+
+mtext("Phase of Period", side = 1, line = -1, outer = TRUE)
+mtext("Phase of Period", side = 2, line = -1, outer = TRUE)
+```
+
+**Reconstruction Error**: PCA has the lowest MSE (2.356e-05, RMSE 0.0049), as expected with 12 components. The FPCA MSE ranges from `r format(min(mse_tbl$MSE), scientific = TRUE, digits = 4)` to `r format(max(mse_tbl$MSE),scientific = TRUE, digits = 4)`, a spread of about 6%, which matches the covariance plots [@fig-cov]. The typical error is about 0.005 for every method, on a flux scale spanning `r round(min(df_fold$flux),3)` to `r round(max(df_fold$flux),3)`.
+
+**Example Stars**: In @fig-pca-fpca, we compare the original observations of three stars with reconstructed PCA and FPCA light curves. Both reconstructions follow the main pattern of the stars with typical and lower variability, with the FPCA curve smoother than PCA. For the highly variable star, the PCA curve is irregular while FPCA picks out a gentle trend.
+
+```{r fig-pca-fpca}
+#| fig-cap: "These graphs show PCA with 12 components (red) and FPCA with 3 components (blue) reconstructions overlaid on observed flux for selected stars. The three panels represent stars with typical variability (KIC 8654522), high variability (KIC 9118981), and lower variability (KIC 6200639)."
+#| out-width: "100%"
+#| echo: false
+knitr::include_graphics("../images/fpca_vs_pca_reconstruction_plot.png")
+```
+
+# Discussion {#sec-disc}
+
+## Key Findings
+
+Folded G-star light curves can be summarized by a mean curve and 3 to 5 smooth basis functions that explain 95% of the variation between stars, compared with 12 components for ordinary PCA. The first two basis functions are smooth and close to a once-per-rotation sine and cosine pair, which is consistent with the starspot mechanism that makes these stars variable. They are almost unchanged as the smoothing penalty ranges from 0 to 15000. Differences between smoothing levels appear only in the third and later components. PCA reconstructs the observed points slightly better (MSE 2.356e-05 against 2.742e-05 to 2.899e-05), but it uses more components and, as the rougher curves in @fig-pca-fpca suggest, partly follows noise, so for the question of recovering a smooth underlying function, FPCA is the more interpretable summary.
+
+## Limitations
+
+**Sample**: Our data are sparse in the sense that matters for functional methods. Coverage of the rotation phase is uneven. We thinned each light curve to every tenth observation within a 90-day window, leaving 311 to 408 points per star, and phase folding with an estimated rotation period leaves some stars with gaps in phase. We used 100 stars from a single catalog [@mcquillan], selected randomly among stars with a detected rotation period and with 300 or more observations after thinning. The selected stars were those where a period was found, so the results are not comprehensively descriptive of G-type stars with weak or no periodic signal.
+
+**Folding**: Folding assumes the rotation period is exact and the spot pattern is stable. Neither of these assumptions strictly hold for our data. Spots evolve over weeks, and the period has a measurement error. We did not account for period error or flux measurement error.
+
+**PCA**: One limitation of ordinary PCA is the need for a complete data matrix. Since observations within the same bin are averaged, phase binning may reduce some local brightness variations. Only 0.8% of the matrix entries are imputed, but this does not mean that mean imputation has no effect on the results. It does not take into account the brightness patterns at specific rotation phases. Both steps may affect the covariance structure of the data.
+
+Another limitation is that ordinary PCA does not require smooth or periodic loading curves. Also, the reconstruction MSE does not tell us how well the model performs on new data. In future studies, we could examine how the results change with different numbers of phase points and use a separate test set to evaluate reconstruction performance.
+
+## Future Work
+
+There are two natural extensions to our work that we propose:
+
+1.  Increasing the data to include more stars and all observations per star to see how the components persist.
+
+2.  Examining a different type of star, such as A-type stars, where starspots have recently been reported, and other astronomical objects with know light-curve shapes.
+
+# References {#sec-ref}
