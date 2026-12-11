@@ -422,17 +422,11 @@ Folded G-star light curves can be summarized by a mean curve and 3 to 5 smooth b
 
 ## Limitations
 
-### Sample
+**Sample**: Our data are sparse in the sense that matters for functional methods. Coverage of the rotation phase is uneven. We thinned each light curve to every tenth observation within a 90-day window, leaving 311 to 408 points per star, and phase folding with an estimated rotation period leaves some stars with gaps in phase. We used 100 stars from a single catalog [@mcquillan], selected randomly among stars with a detected rotation period and with 300 or more observations after thinning. The selected stars were those where a period was found, so the results are not comprehensively descriptive of G-type stars with weak or no periodic signal.
 
-Our data are sparse in the sense that matters for functional methods. Coverage of the rotation phase is uneven. We thinned each light curve to every tenth observation within a 90-day window, leaving 311 to 408 points per star, and phase folding with an estimated rotation period leaves some stars with gaps in phase. We used 100 stars from a single catalog [@mcquillan], selected randomly among stars with a detected rotation period and with 300 or more observations after thinning. The selected stars were those where a period was found, so the results are not comprehensively descriptive of G-type stars with weak or no periodic signal.
+**Folding**: Folding assumes the rotation period is exact and the spot pattern is stable. Neither of these assumptions strictly hold for our data. Spots evolve over weeks, and the period has a measurement error. We did not account for period error or flux measurement error.
 
-### Folding
-
-Folding assumes the rotation period is exact and the spot pattern is stable. Neither of these assumptions strictly hold for our data. Spots evolve over weeks, and the period has a measurement error. We did not account for period error or flux measurement error.
-
-### PCA
-
-One limitation of ordinary PCA is the need for a complete data matrix. Since observations within the same bin are averaged, phase binning may reduce some local brightness variations. Only 0.8% of the matrix entries are imputed, but this does not mean that mean imputation has no effect on the results. It does not take into account the brightness patterns at specific rotation phases. Both steps may affect the covariance structure of the data.
+**PCA**: One limitation of ordinary PCA is the need for a complete data matrix. Since observations within the same bin are averaged, phase binning may reduce some local brightness variations. Only 0.8% of the matrix entries are imputed, but this does not mean that mean imputation has no effect on the results. It does not take into account the brightness patterns at specific rotation phases. Both steps may affect the covariance structure of the data.
 
 Another limitation is that ordinary PCA does not require smooth or periodic loading curves. Also, the reconstruction MSE does not tell us how well the model performs on new data. In future studies, we could examine how the results change with different numbers of phase points and use a separate test set to evaluate reconstruction performance.
 
