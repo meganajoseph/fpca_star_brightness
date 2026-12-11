@@ -1,0 +1,6 @@
+"Fit","Components","MSE"
+"lambda = 0",4,2.814e-05
+"lambda = 0.01",4,2.814e-05
+"lambda = 100",5,2.742e-05
+"lambda = 8103",3,2.891e-05
+"lambda = 15000",3,2.899e-05

@@ -7,6 +7,10 @@ date-format: long
 format: pdf
 bibliography: references.bib
 number-sections: true
+YAML:
+  format:
+    pdf:
+      geometry: margin=1in
 ---
 
 # Introduction {#sec-intro}
@@ -17,7 +21,7 @@ In this study, we use 36,673 flux observations from 100 G-type stars. The stella
 
 The two statistical methods considered in this study are ordinary principal component analysis (PCA) and functional principal component analysis (FPCA). Ordinary PCA takes into account the covariance structure among the variables [@jolliffe-cadima-2016]. On the other hand, FPCA looks at variation among functions and can be used to estimate smooth patterns [@fpca-face]. The focus of the comparison is on explained variance and reconstruction mean squared error (MSE). The ordinary PCA analysis is performed in R [@r-core-team-2025].
 
-In the case of ordinary PCA, the first 12 components explain 95.49% of the total variance. FPCA, on the other hand, needs only three to four components to reach the 95% threshold. Also, the first two basis functions of FPCA remain smooth and change little as the smoothing penalty changes. The reconstruction MSE ranges from $2.74 \times 10^{-5}$ to $2.90 \times 10^{-5}$ for FPCA and is $2.36 \times 10^{-5}$ for ordinary PCA. Although the reconstruction error of ordinary PCA is lower, more components are needed. These results suggest that FPCA can give a smoother representation of the light curves with fewer components and a somewhat higher reconstruction error.
+In the case of ordinary PCA, the first 12 components explain 95.49% of the total variance. FPCA, on the other hand, needs only three to five components to reach the 95% threshold. Also, the first two basis functions of FPCA remain smooth and change little as the smoothing penalty changes. The reconstruction MSE ranges from $2.74 \times 10^{-5}$ to $2.90 \times 10^{-5}$ for FPCA and is $2.36 \times 10^{-5}$ for ordinary PCA. Although the reconstruction error of ordinary PCA is lower, more components are needed. These results suggest that FPCA can give a smoother representation of the light curves with fewer components and a somewhat higher reconstruction error.
 
 # Data {#sec-data}
 
@@ -244,7 +248,7 @@ fits <- readRDS("../output/fits.rds")
 
 ### Model
 
-Ordinary PCA treats the 100 phase points of each star as 100 unrelated variables. A star's light curve is not like that; it is a smooth function of rotational phase, where neighboring phases have similar brightness and each phase is measured on the same scale. FPCA leverages these properties by treating each star as a function and by smoothing when it estimates the covariance.
+Ordinary PCA treats the 100 phase points of each star as 100 separate variables. A star's light curve is not like that; it is a smooth function of rotational phase, where neighboring phases have similar brightness and each phase is measured on the same scale. FPCA leverages these properties by treating each star as a function and by smoothing when it estimates the covariance.
 
 Let $s \in [0,1]$ be rotation phase and let $W_i(s)$ be the observed flux of star $i = 1, \dots, 100$ at phase $s$. We assume
 
@@ -261,11 +265,15 @@ where
 - $\xi_{ik}$ is the **score** of star $i$ on shape $k$, the amount of that shape the star has. Scores vary from star to star, with mean $0$ and variance $\nu_k$, and are uncorrelated across $k$
 - $\epsilon_{ij}$ is independent measurement noise with mean $0$ and variance $\sigma^2_\epsilon$
 
-Every star's curve is the average curve plus varying amounts, scores, of the basis functions. Only the scores vary from start to star.
+Every star's curve is the average curve plus varying amounts, scores, of the basis functions. Only the scores vary from star to star.
 
-**Basis Functions:** As in PCA, the basis functions are the eigenfunctions of the covariance. The covariance of the signal is $$
+**Basis Functions:** As in PCA, the basis functions (the counterpart of PCA loading curves) are the eigenfunctions of the covariance. The covariance of the signal is
+
+$$
 C(s,t) = \operatorname{Cov}\{X_i(s), X_i(t)\} = \sum_{k=1}^{K} \nu_k\,\phi_k(s)\,\phi_k(t),
-$$ where $\nu_k$ is the score variances.
+$$ 
+
+where $\nu_k$ is the variance of the $k$th score.
 
 The covariance of the observed data also contains the noise on its diagonal 
 
@@ -275,7 +283,7 @@ $$
 
 The raw, sample covariance is noisy, which the eigenvectors inherit. FPCA smooths the covariance before taking eigenfunctions, which utilizes neighboring points. The extra variance on the diagonal gives an estimate of $\sigma^2_\epsilon$.
 
-**Components:** We keep the smallest $K$ components for which 95% of the variation is explained. PCA uses the same rule, so our component counts are comparable.
+**Components:** We keep the smallest $K$ components for which 95% of the variation is explained. PCA uses the same 95% theshold, but it works from the raw covariance while FPCA works from the smoothed one, so our counts are comparable but not identical in meaning.
 
 **Fitted Curves:** Star $i$'s fitted curve is $\hat X_i(s) = \hat\mu(s) + \sum_{k=1}^{K} \hat\xi_{ik}\,\hat\phi_k(s)$.
 
@@ -283,23 +291,23 @@ The raw, sample covariance is noisy, which the eigenvectors inherit. FPCA smooth
 
 **What We Expect:** Light curves of G stars are dominated by starspots rotating in and out of view, so after folding on the rotational period we expect smooth, roughly once-per-rotation patterns, which a small number of smooth basis functions should capture. PCA inherently uses extra components to capture noise, so we expect it to need more components than FPCA, with rougher loading curves.
 
-### FACE.SPARSE() Function
+### The `face.sparse()` Function
 
 The typical `fpca.face()` function requires every unit measured at the same points, which ours are not [@fpca-face]. Each star has about 370 observations over 90 days, unevenly spaced in time, and after folding by the star's own rotational period, the phases differ from star to star. We therefore use `face.sparse()`, the sparse-data version of the `fpca.face()` method [@face-sparse]. It takes raw observations in long format and does not need a common grid, binning, or imputation.
 
 The method works in these steps.
 
-1.  The population mean $\mu(s)$ is estimated by univariate penalized-spline (P-spline) smoothing and subtracted from the data.
+1.  The population mean $\mu(s)$ is estimated by univariate penalized-spline (P-spline) smoothing and subtracted from the data [@face-sparse].
 
 2.  Products of centered observations from the same star and smoothed with a bivariate P-spline, which gives $\hat C(s,t)$.
 
-3.  We perform eigendecomposition, computing the eigenvalues $\hat\nu_k$ and eigenfunctions $\hat\phi_k$ of $\hat C$. We keep components until the save of variance reaches `pve = 0.95`.
+3.  We perform eigendecomposition, computing the eigenvalues $\hat\nu_k$ and eigenfunctions $\hat\phi_k$ of $\hat C$. We keep components until the share of variance reaches `pve = 0.95`.
 
 4.  The mean, covariance and eigenfunctions are reported at `argvals.new`, which defaults to 100 equally spaced points over the range of the observed phases.
 
-We will also test different smoothing parameters $\lambda$ to see how this affects results. `face.sparse` uses bivarite P-splines to smooth the covariance [@face-sparse]. The function selects a smoothing parameter when one is not specified by performing an approximation of leave-one-subject-out cross-validation [@face-sparse]. When $\lambda$ is small, bias is low but more noise can come through. When $\lambda$ is large, the variance is low but there many be oversmoothing.
+We will also test different smoothing parameters $\lambda$ (the penalty in step 2) to see how this affects results. The function selects a smoothing parameter when one is not specified by performing an approximation of leave-one-subject-out cross-validation [@face-sparse]. When $\lambda$ is small, bias is low but more noise can come through. When $\lambda$ is large, the variance is low but there may be oversmoothing.
 
-## Comparing the methods
+## Comparing the Methods
 
 We compare PCA and FPCA on (i) the number of components needed for 95% of the variance, (ii) the shape of the estimated basis functions, (iii) reconstruction error on the observed data. For (iii), the MSE is the average squared difference between the observed brightness and the fitted curve, pooled over all `r format(sum(counts$n), big.mark = ",")` observations. The RMSE is the square root of the MSE and is in the same units as the original observed brightness.
 
@@ -331,17 +339,13 @@ Based on all 36,673 original observations, the reconstruction MSE is approximate
 #| include: false
 #| warning: false
 #| message: false
-#| cache: true
 
 # FPCA
-ydata <- df_fold %>% 
-  select(c(KID, phase, flux)) %>% 
-  rename(subj=KID, argvals=phase, y=flux)
-fit_smoothed_001 <- face.sparse(ydata, pve = 0.95, lambda=0.01)
-fit_smoothed_15000 <- face.sparse(ydata, pve = 0.95, lambda=15000)
-fit_smoothed_0 <- face.sparse(ydata, pve = 0.95, lambda=0)
-fit_smoothed_100 <- face.sparse(ydata, pve = 0.95, lambda=100)
-fit_smoothed_8103 <- face.sparse(ydata, pve = 0.95, lambda=8103)
+fit_smoothed_0     <- fits[["lambda = 0"]]
+fit_smoothed_001   <- fits[["lambda = 0.01"]]
+fit_smoothed_100   <- fits[["lambda = 100"]]
+fit_smoothed_8103  <- fits[["lambda = 8103"]]
+fit_smoothed_15000 <- fits[["lambda = 15000"]]
 
 # get short form data using binning
 
@@ -361,30 +365,14 @@ df_short <- df_fold %>%
 C <- cov(df_short, use = "pairwise.complete.obs")
 ```
 
-**Basis Functions** 
+**Basis Functions:** @fig-basis shows the estimated basis functions at five smoothing levels. The first two components are nearly identical at every smoothing level. There is a single smooth bump that is low at phase 0 and 1, and peaks near the middle of the rotation. The second component shows a smooth wave with a low point near phase 0.3 and a peak near 0.8. Together they resemble a sine and cosine pair with one cycle per rotation. The smoothing penalty effect is seen across the later components. The third component differs across $\lambda$ values. For $\lambda = 100$, the curve is flatter, while the others curve more towards the ends of the rotation. The fourth component appears only for the lightly smoothed fits ($\lambda = 0$, $0.01$ and $100$) and the fifth only for $\lambda = 100$. Both oscillate faster, which is typical of the higher components.
 
-@fig-basis shows the estimated basis functions at five smoothing levels. The first two components are nearly identical for every $\lambda$ smoothing level. There is a single smooth bump that is low at phase 0 and 1, and peaks near the middle of the rotation. The second component shows a smooth wave with a low point near phase 0.3 and a peak near 0.8. Together they resemble a sine and cosine pair with one cycle per rotation. The smoothing penalty effect is seen across the later components. The third component differs across $\lambda$ values. For $\lambda = 100$, the curve is flatter, while the others curve more towards the ends of the rotation. The fourth and fifth components only appear for the lightly smoothed fits ($\lambda = 0$, $0.01$ and $100$), and they oscillate faster, which is typical of the higher components.
 
 ```{r fig-basis, fig.width = 8, fig.height=6}
 #| fig-cap: "This plot shows the estimated FPCA basis functions at different smoothing levels."
 #| echo: false
 fpca_plots$p_basis
 ```
-
-**Number of Components** 
-
-FPCA needed 3 to 5 components to explain 95% of the variation @tbl-mse. For comparison, PCA needed 12 components. Its first three components explain 43.6%, 20.5% and 12.7% of the variance, and the rest of the 95% comes from many small components. Its loading curves are also much rougher than the FPCA basis functions (compare the PCA loading curves in the PCA results with Figure 4). Higher $\lambda$ does not always give fewer components in our fits. The $\lambda = 100$ fit needs 5 and the $\lambda = 0$ fit needs 4. These are the counts returned by `face.sparse` with `pve = 0.95`.
-
-::: {#tbl-mse}
-| Method | Components | MSE |
-|:-----------------------|:-----------------------|:-----------------------|
-| FPCA, $\lambda = 0$ and $0.01$ | `r fits[["lambda = 0"]]$npc` | `r format(mse_tbl[[1, 3]], scientific = TRUE, digits = 4)` |
-| FPCA, $\lambda = 100$ | `r fits[["lambda = 100"]]$npc` | `r format(mse_tbl[[3, 3]], scientific = TRUE, digits = 4)` |
-| FPCA, $\lambda = 8103$ (selected by the function) | `r fits[["lambda = 8103"]]$npc` | `r format(mse_tbl[[4, 3]], scientific = TRUE, digits = 4)` |
-| FPCA, $\lambda = 15000$ | `r fits[["lambda = 15000"]]$npc` | `r format(mse_tbl[[5, 3]], scientific = TRUE, digits = 4)` |
-| PCA | 12 | 2.356e-05 |
-: Components needed for 95% of the variance, and reconstruction MSE.
-:::
 
 @fig-cov shows how the covariance changes with different levels of smoothing from no smoothing to a $\lambda$ value of 15000. The raw covariance is a bit noisy but becomes smooth even with a $\lambda$ value of 0. As $\lambda$ increases, the center becomes more orange. Since the covariance is already quite smooth at small smoothing parameter values and the MSE is similar across the values, it might not be necessary to apply such large smoothing values.
 
@@ -412,11 +400,29 @@ mtext("Phase of Period", side = 1, line = -1, outer = TRUE)
 mtext("Phase of Period", side = 2, line = -1, outer = TRUE)
 ```
 
-**Reconstruction error** We find that the MSE barely depends on $\lambda$. Across all five FPCA settings it ranges from `r format(min(mse_tbl$MSE), scientific = TRUE, digits = 4)` to `r format(max(mse_tbl$MSE),scientific = TRUE, digits = 4)`, a spread of about 6%. This is consistent with the covariance plots in [@fig-cov] where the covariance is already smooth at small $\lambda$. PCA has the lowest error at 2.356e-05, which is expected, as it uses 12 components. More components can only lower the error, but are not immune to following the data's noise. In RMSE terms, all methods are within `r round(max(sqrt(mse_tbl$MSE)), 3)` of the observed brightness, on a scale where observed brightness spans `r round(min(df_fold$flux),3)` to `r round(max(df_fold$flux),3)`.
 
-**Light Curve Reconstruction**
+### Comparing PCA and FPCA
+**Number of Components**: FPCA needed 3 to 5 components to explain 95% of the variation (@tbl-mse). For comparison, PCA needed 12 components. The PCA loading curves are also much rougher than the FPCA basis functions (compare @fig-pca-loadings with @fig-basis). Higher $\lambda$ does not always give fewer components in our fits. The $\lambda = 100$ fit needs 5 and the $\lambda = 0$ fit needs 4. These are the counts returned by `face.sparse` with `pve = 0.95`.
 
-In [@fig-pca-fpca], we compare the original observations with the light curves reconstructed by using the first 12 PCs and FPCA using the system chosen $\lambda = 8103$. The three stars are selected based on the variability of their observed flux. For the stars with typical and lower variability, the reconstructed curves follow the main patterns of the observations. FPCA follows the main pattern more smoothly than the PCA reconstruction. In the case of the star with high variability, the reconstructed PCA curve shows more irregular changes, while FPCA picks out a gentle trend. Since the panels have different vertical scales, it is difficult to compare their reconstruction errors from the plots alone.
+::: {#tbl-mse}
+| Method | Components | MSE |
+|:-----------------------|:-----------------------|:-----------------------|
+| FPCA, $\lambda = 0$ and $0.01$ | `r fits[["lambda = 0"]]$npc` | `r format(mse_tbl[[1, 3]], scientific = TRUE, digits = 4)` |
+| FPCA, $\lambda = 100$ | `r fits[["lambda = 100"]]$npc` | `r format(mse_tbl[[3, 3]], scientific = TRUE, digits = 4)` |
+| FPCA, $\lambda = 8103$ (selected by the function) | `r fits[["lambda = 8103"]]$npc` | `r format(mse_tbl[[4, 3]], scientific = TRUE, digits = 4)` |
+| FPCA, $\lambda = 15000$ | `r fits[["lambda = 15000"]]$npc` | `r format(mse_tbl[[5, 3]], scientific = TRUE, digits = 4)` |
+| PCA | 12 | 2.356e-05 |
+
+: Components needed for 95% of the variance, and reconstruction MSE.
+:::
+
+
+
+
+
+**Reconstruction Error**: We find that the MSE barely depends on $\lambda$. Across all five FPCA settings it ranges from `r format(min(mse_tbl$MSE), scientific = TRUE, digits = 4)` to `r format(max(mse_tbl$MSE),scientific = TRUE, digits = 4)`, a spread of about 6%. This is consistent with the covariance plots in [@fig-cov] where the covariance is already smooth at small $\lambda$. PCA has the lowest error at 2.356e-05, which is expected, as it uses 12 components. More components can only lower the in-sample error, they can also start fitting noise. In RMSE terms, the typical error is about 0.005 for every method (`r round(sqrt(2.356e-05), 4)` for PCA and `r round(min(sqrt(mse_tbl$MSE)), 4)` to `r round(max(sqrt(mse_tbl$MSE)), 4)` for FPCA), on a scale where observed brightness spans `r round(min(df_fold$flux),3)` to `r round(max(df_fold$flux),3)`.
+
+**Light Curve Reconstruction**: In [@fig-pca-fpca], we compare the original observations with the light curves reconstructed by using the first 12 PCs and FPCA using the $\lambda = 8103$ chosen by `face.sparse()`. The three stars are selected based on the variability of their observed flux. For the stars with typical and lower variability, the reconstructed curves follow the main patterns of the observations. FPCA follows the main pattern more smoothly than the PCA reconstruction. In the case of the star with high variability, the reconstructed PCA curve shows more irregular changes, while FPCA picks out a gentle trend. Since the panels have different vertical scales, it is difficult to compare their reconstruction errors from the plots alone.
 
 ```{r fig-pca-fpca}
 #| fig-cap: "These graphs show PCA with 12 components (red) and FPCA with 3 components (blue) reconstructions overlaid on observed flux for selected stars. The three panels represent stars with typical variability (KIC 8654522), high variability (KIC 9118981), and lower variability (KIC 6200639)."
@@ -429,13 +435,13 @@ knitr::include_graphics("../images/fpca_vs_pca_reconstruction_plot.png")
 
 ## Key Findings
 
-Folded G-star light curves can be summarized by a mean curve and 3 to 5 smooth basis functions that explain 95% of the variation between stars, compared with 12 components for ordinary PCA. The first two basis functions are smooth and close to a once-per-rotation sine and cosine pair, which matches the starspot mechanism that makes these stars variable. They are almost unchanged with the smoothing penalties ranges from 0 to 15000. Differences between smoothing levels appear only in the third and later components. PCA reconstructs the observed points slightly better (MSE 2.356e-05 against 2.742e-05 to 2.899e-05), but it does so by using more components and following noise, so for the question of recovering a smooth underlying function, FPCA is the more interpretable summary.
+Folded G-star light curves can be summarized by a mean curve and 3 to 5 smooth basis functions that explain 95% of the variation between stars, compared with 12 components for ordinary PCA. The first two basis functions are smooth and close to a once-per-rotation sine and cosine pair, which is consistent with the starspot mechanism that makes these stars variable. They are almost unchanged as the smoothing penalty ranges from 0 to 15000. Differences between smoothing levels appear only in the third and later components. PCA reconstructs the observed points slightly better (MSE 2.356e-05 against 2.742e-05 to 2.899e-05), but it uses more components and, as the rougher curves in @fig-pca-fpca suggest, partly follows noise, so for the question of recovering a smooth underlying function, FPCA is the more interpretable summary.
 
 ## Limitations
 
 ### Sample
 
-Our data are sparse in the sense that matters for functional methods. Coverage of the rotation phase is uneven. We thinned each light curve to every tenth observation within a 90-day window, leaving 311 to 408 points per star, and phase folding with an estimated rotation period leaves some stars with gaps in phase. We used 100 stars from a single catalog @mcquillan, selected randomly among stars with a detected rotation period, with 300 or more observations after thinning. The selected stars were those where a period was found, so the results are not comprehensively descriptive of G-type stars with weak or no periodic signal.
+Our data are sparse in the sense that matters for functional methods. Coverage of the rotation phase is uneven. We thinned each light curve to every tenth observation within a 90-day window, leaving 311 to 408 points per star, and phase folding with an estimated rotation period leaves some stars with gaps in phase. We used 100 stars from a single catalog [@mcquillan], selected randomly among stars with a detected rotation period and with 300 or more observations after thinning. The selected stars were those where a period was found, so the results are not comprehensively descriptive of G-type stars with weak or no periodic signal.
 
 ### Folding
 
