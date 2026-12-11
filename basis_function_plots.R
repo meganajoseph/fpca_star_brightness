@@ -156,7 +156,7 @@ names(mse_tbl) <- c("Fit", "Components", "MSE")
 
 # Save the lambda = 8103 fit for pca_comparison.R
 saveRDS(fit_smoothed_8103, "output/fit_8103.rds")
-saveRDS(fits, "output/fits.rds")
+#saveRDS(fits, "output/fits.rds")
 
 
 # Save table values
@@ -166,7 +166,6 @@ write.csv(fit_tbl, "output/fpca_npc_table.csv", row.names = FALSE)
 saveRDS(list(p_basis = p_basis, irregular_observations = irregular_observations),
         "output/fpca_plots.rds")
 
-max_gap <- ydata |>
-  group_by(subj) |>
-  summarise(max_gap = max(diff(sort(c(argvals, argvals[which.min(argvals)] + 1)))))
-summary(max_gap$max_gap)
+keep <- c("npc", "argvals.new", "Chat.new", "mu.new", "eigenfunctions", "eigenvalues")
+fits_slim <- lapply(fits, function(f) f[intersect(names(f), keep)])
+saveRDS(fits_slim, "output/fits_slim.rds")
