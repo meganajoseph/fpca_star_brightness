@@ -21,7 +21,7 @@ fpca_curve <- function(fit, d, grid, k = fit$npc) {
 
 # ---- Graph 4 ----
 plot_reconstruction_fpca <- function() {
-  par(mfrow = c(1, 3), mar = c(4.8, 4.8, 3.8, 1.5))
+  par(mfrow = c(3, 1), mar = c(4.8, 4.8, 3.8, 1.5))
 
   for (j in seq_along(selected_idx)) {
     i <- selected_idx[j]
@@ -55,5 +55,5 @@ plot_reconstruction_fpca <- function() {
 
 # save_plot() comes from PCA script
 save_plot("fpca_vs_pca_reconstruction_plot.png",
-          plot_reconstruction_fpca, width = 18, height = 6)
+          plot_reconstruction_fpca, width = 10, height = 12)
 
