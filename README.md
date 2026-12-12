@@ -12,10 +12,11 @@ Light curves come from the NASA Kepler mission (via the Lightkurve package and M
 
 ## Folder Description
 
-- `reports`: Quarto and PDF documents for the report.
+- `reports`: Quarto and PDF documents for the report and presentations.
 - `data`: input data and the processed matrices used for PCA.
 - `images`: figures used in the report.
 - `output`: saved FPCA results. 
+- `code`: R files with all of our code.
 
 ## Code
 
